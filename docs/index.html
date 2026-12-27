@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dota Helper — регистрация</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0e1116; color: #e8ebf2; font: 15px/1.5 "Segoe UI", system-ui, sans-serif; }
+  body::before { content: ""; display: block; height: 4px; background: linear-gradient(90deg, #7c4dff, #2fc8ff); }
+  main { max-width: 420px; margin: 0 auto; padding: 32px 20px; }
+  h1 { margin: 0; font-size: 30px; }
+  .muted { color: #8b93a7; font-size: 13px; }
+  section { background: #171b23; border-radius: 14px; padding: 20px; margin-top: 18px; }
+  h2 { margin: 0 0 12px; font-size: 17px; }
+  label { display: block; color: #8b93a7; font-size: 12px; margin: 10px 0 4px; }
+  textarea { width: 100%; margin-top: 12px; background: #222834; color: inherit; border: 1px solid #2a3140; border-radius: 8px; padding: 10px; font: 12px/1.4 Consolas, monospace; resize: none; word-break: break-all; }
+  input { width: 100%; background: #222834; color: inherit; border: 1px solid #2a3140; border-radius: 8px; padding: 10px 12px; font: inherit; }
+  input:focus { outline: 2px solid #7c4dff; border-color: transparent; }
+  button, a.button { display: block; width: 100%; margin-top: 16px; background: #7c4dff; color: #fff; border: 0; border-radius: 8px; padding: 11px; font: 600 14px "Segoe UI", system-ui, sans-serif; text-align: center; text-decoration: none; cursor: pointer; }
+  button.quiet, a.button.quiet { background: #222834; }
+  button:disabled { opacity: .5; cursor: default; }
+  .result { margin: 12px 0 0; min-height: 1.5em; white-space: pre-line; }
+  .ok { color: #35d06a; } .bad { color: #ff5563; }
+  ol { margin: 0; padding-left: 20px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Dota Helper</h1>
+  <div class="muted">Помощник для лобби с ботами и оптимизация Rust</div>
+
+  <section>
+    <h2>Регистрация</h2>
+    <form id="form">
+      <label for="login">Логин (латиница и цифры, от 3 символов)</label>
+      <input id="login" autocomplete="username" maxlength="24" required>
+      <label for="pass">Пароль (от 10 символов)</label>
+      <input id="pass" type="password" autocomplete="new-password" maxlength="64" required>
+      <label for="again">Пароль ещё раз</label>
+      <input id="again" type="password" autocomplete="new-password" maxlength="64" required>
+      <button id="send">Получить код регистрации</button>
+      <p class="result" id="result" role="status"></p>
+      <div id="done" hidden>
+        <textarea id="code" rows="5" readonly aria-label="Код регистрации"></textarea>
+        <button type="button" id="copy">Скопировать код</button>
+      </div>
+    </form>
+  </section>
+
+  <section>
+    <h2>Что дальше</h2>
+    <ol>
+      <li>Отправьте продавцу код регистрации: он создаст аккаунт и выдаст доступ.</li>
+      <li>Скачайте программу и войдите со своим логином и паролем.</li>
+    </ol>
+    <a class="button quiet" href="https://github.com/Ascento33/dota-helper/raw/main/DotaHelper.exe">Скачать программу</a>
+    <p class="muted">Придумайте отдельный пароль, не от Steam и не от почты: продавец сможет его видеть.</p>
+  </section>
+
+  <section>
+    <h2>Проверить аккаунт</h2>
+    <label for="who">Логин</label>
+    <input id="who" maxlength="24">
+    <button class="quiet" id="check">Проверить</button>
+    <p class="result" id="state" role="status"></p>
+  </section>
+</main>
+<script>
+const KEY = { kty: "RSA", n: "wZqAtu1z3NOCsR8TRqO_yqN2yiuJvnl5Uk7y3Qac0f_Qp9RtxuBHM-vgGo7Hm9L8gGybEEH8Ieo_pewrkyUVIcWKNrFTGGwBNRF9Ue21o2rOfldN-az8-S3EzWyFQE0-eEWrkXuarBeql3X9jGrekiAJBrMNkkt7sY-VpCJwOMaOlZyOyULSmIxyn6LimOr1CDJIw59FQ52bsPY7k3LB92WLjQm19p0yog9bLHtsdc-kXmCZJDAjjVfhW3NjKpN8GNxoVWMy01iFx8xI4qpviltJgFQBTZwjMRPLZMSzwb7IZyTRqDLsULXzGUNq-TZo2yy_36CKfDoVeOcyZrkGCQ", e: "AQAB", alg: "RSA-OAEP-256", ext: true };
+const USERS = "https://raw.githubusercontent.com/Ascento33/dota-helper/main/users.dat";
+
+const el = id => document.getElementById(id);
+function show(id, text, good) {
+  el(id).textContent = text;
+  el(id).className = "result " + (good === undefined ? "muted" : good ? "ok" : "bad");
+}
+async function users() {
+  const answer = await fetch(USERS, { cache: "no-store" });
+  if (!answer.ok) throw new Error("users");
+  return (await answer.text()).split("\n").map(line => line.split("\t"));
+}
+
+el("form").addEventListener("submit", async event => {
+  event.preventDefault();
+  const login = el("login").value.trim(), pass = el("pass").value;
+  if (!/^[A-Za-z0-9_.-]{3,24}$/.test(login)) return show("result", "Логин: латинские буквы, цифры, точка, - и _, от 3 символов", false);
+  if (pass.length < 10) return show("result", "Пароль должен быть не короче 10 символов", false);
+  if (pass !== el("again").value) return show("result", "Пароли не совпадают", false);
+  const bytes = new TextEncoder().encode(login + "\n" + pass);
+  if (bytes.length > 190) return show("result", "Слишком длинный пароль", false);
+  el("send").disabled = true;
+  el("done").hidden = true;
+  show("result", "Шифрую…");
+  try {
+    const list = await users().catch(() => []);
+    if (list.some(f => f[0] === "u" && f[1].toLowerCase() === login.toLowerCase())) {
+      show("result", "Такой логин уже занят, придумайте другой", false);
+      return;
+    }
+    const key = await crypto.subtle.importKey("jwk", KEY, { name: "RSA-OAEP", hash: "SHA-256" }, false, ["encrypt"]);
+    const sealed = new Uint8Array(await crypto.subtle.encrypt({ name: "RSA-OAEP" }, key, bytes));
+    el("code").value = "DHREG1:" + btoa(String.fromCharCode(...sealed)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    el("done").hidden = false;
+    el("who").value = login;
+    el("pass").value = el("again").value = "";
+    show("result", "Готово. Ваш логин: " + login + "\nОтправьте этот код продавцу. Пароль в нём зашифрован.", true);
+  } catch (e) {
+    show("result", "Не получилось создать код. Откройте сайт в свежей версии браузера", false);
+  } finally {
+    el("send").disabled = false;
+  }
+});
+
+el("copy").addEventListener("click", async () => {
+  try { await navigator.clipboard.writeText(el("code").value); el("copy").textContent = "Скопировано"; }
+  catch (e) { el("code").select(); el("copy").textContent = "Нажмите Ctrl+C"; }
+  setTimeout(() => el("copy").textContent = "Скопировать код", 2000);
+});
+
+el("check").addEventListener("click", async () => {
+  const login = el("who").value.trim();
+  if (!login) return show("state", "Введите логин", false);
+  show("state", "Проверяю…");
+  try {
+    const list = await users(), today = new Date().toLocaleDateString("sv");
+    const user = list.find(f => f[0] === "u" && f[1] === login);
+    if (!user) return show("state", "Аккаунта пока нет. Если уже отправили код продавцу, проверьте позже", false);
+    if (user[5] === "B") return show("state", "Аккаунт заблокирован", false);
+    const option = list.find(f => f[0] === "o" && f[1] === login);
+    const line = (name, until) => name + ": " + (until && until > today
+      ? "осталось " + Math.round((Date.parse(until) - Date.parse(today)) / 864e5) + " дн. (до " + until + ")" : "нет доступа");
+    show("state", "Аккаунт создан\n" + line("Dota Helper", user[4]) + "\n" + line("Оптимизация", option && option[2]), true);
+  } catch (e) {
+    show("state", "Не получилось проверить. Попробуйте позже", false);
+  }
+});
+</script>
+</body>
+</html>
